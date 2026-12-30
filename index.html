@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MaalGo.</title>
+<style>
+body{margin:0;background:#F5F8EF;color:#123B38;font:17px system-ui,sans-serif}
+header{background:#123B38;color:#F5F8EF;padding:28px 20px;border-radius:0 0 32px 32px}
+h1{margin:0;font-size:36px}main{max-width:420px;margin:auto;padding:20px}
+input,select,button{box-sizing:border-box;width:100%;font:inherit;padding:14px;margin-bottom:12px;border-radius:14px;border:1px solid #123B38;background:#F5F8EF;color:#123B38}
+button{background:#123B38;color:#F5F8EF;font-weight:700}button.plain{background:#F5F8EF;color:#123B38}
+[hidden]{display:none}#msg{font-weight:700}
+</style></head><body>
+<header><h1>MaalGo.</h1><div>Business moves better.</div></header>
+<main>
+<p id="msg" role="alert"></p>
+<form id="auth">
+<input id="email" type="email" placeholder="Email" required autocomplete="email">
+<input id="pass" type="password" placeholder="Password (8 or more)" minlength="8" required>
+<button>Log in</button>
+<button type="button" class="plain" id="signup">Create new account</button>
+</form>
+<form id="biz" hidden>
+<p>Set up your business</p>
+<input id="bname" placeholder="Business name" required maxlength="80">
+<input id="person" placeholder="Your name" required maxlength="80">
+<select id="kind"><option value="distributor">Distributor</option><option value="buyer">Buyer</option></select>
+<button>Save business</button>
+</form>
+<section id="home" hidden><h2 id="hname"></h2><p id="hkind"></p><p>Your account is saved online.</p></section>
+<button id="out" class="plain" hidden>Log out</button>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const $ = id => document.getElementById(id), say = t => $("msg").textContent = t || "";
+if (!window.supabase) say("Could not load. Check your internet and reload.");
+const db = window.supabase.createClient("https://iakpyqjvccxrxnisviwb.supabase.co", "sb_publishable_qDJImuZLHprRSspLCj03DQ_yMmUFhz1");
+async function show() {
+  const { data: { session } } = await db.auth.getSession();
+  $("auth").hidden = !!session; $("out").hidden = !session; $("biz").hidden = $("home").hidden = true;
+  if (!session) return;
+  const { data, error } = await db.from("businesses").select("*").eq("owner_id", session.user.id).limit(1);
+  if (error) return say("Error: " + error.message);
+  const b = data[0];
+  if (!b) return void ($("biz").hidden = false);
+  $("home").hidden = false; $("hname").textContent = b.name; $("hkind").textContent = b.kind === "buyer" ? "Buyer account" : "Distributor account";
+}
+const creds = () => ({ email: $("email").value.trim(), password: $("pass").value });
+$("auth").onsubmit = async e => { e.preventDefault(); say("Please wait...");
+  const { error } = await db.auth.signInWithPassword(creds()); say(error ? "Error: " + error.message : ""); show(); };
+$("signup").onclick = async () => { if (!$("auth").reportValidity()) return; say("Please wait...");
+  const { data, error } = await db.auth.signUp({ ...creds(), options: { emailRedirectTo: location.href.split("#")[0] } });
+  say(error ? "Error: " + error.message : data.session ? "" : "Check your email and tap the confirmation link, then log in."); show(); };
+$("biz").onsubmit = async e => { e.preventDefault(); say("Saving...");
+  const { data, error } = await db.from("businesses").insert({ name: $("bname").value.trim(), kind: $("kind").value }).select().single();
+  if (error) return say("Error: " + error.message);
+  const { data: { user } } = await db.auth.getUser();
+  const r = await db.from("members").insert({ business_id: data.id, user_id: user.id, full_name: $("person").value.trim() });
+  say(r.error ? "Error: " + r.error.message : "Saved."); show(); };
+$("out").onclick = async () => { await db.auth.signOut(); say(""); show(); };
+show();
+</script></body></html>
